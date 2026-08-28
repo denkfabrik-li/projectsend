@@ -56,6 +56,13 @@ class ShareLinksController extends Controller
             // is not a bound when the attacker has many IPs). Random tokens
             // are Str::random(32); 12 is the floor for a chosen one.
             'token' => ['nullable', 'string', 'min:12', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', Rule::unique('share_links', 'token')],
+            // Per link, and off unless asked for: a preview serves the
+            // whole file, so offering one widens the link, and only its
+            // creator can weigh that. No permission of its own — deciding
+            // what a link you may create shows is part of creating it,
+            // and Gate::authorize above already answered "may this person
+            // share this file".
+            'allow_preview' => ['nullable', 'boolean'],
         ]);
 
         if (($validated['token'] ?? null) !== null && $validated['token'] === $file->slug) {
@@ -80,13 +87,30 @@ class ShareLinksController extends Controller
             ]);
         }
 
+        $maxDownloads = $user->can('limit_downloads') ? $validated['max_downloads'] ?? null : null;
+        $allowPreview = (bool) ($validated['allow_preview'] ?? false);
+
+        // Refused rather than silently overruled: previewUrlFor() would
+        // never serve a preview on a limited link anyway (a preview cannot
+        // be counted, so it would be a way around the limit), but a stored
+        // flag the page then ignores would look like a bug on the link
+        // list. Checked against what will actually be stored, not against
+        // the raw input — a submitted limit the creator has no permission
+        // for is dropped above, and drops this objection with it.
+        if ($allowPreview && $maxDownloads !== null) {
+            throw ValidationException::withMessages([
+                'allow_preview' => __('A link with a download limit cannot offer a preview: a preview shows the whole file without counting as a download.'),
+            ]);
+        }
+
         ShareLink::query()->create([
             'shareable_type' => $file->getMorphClass(),
             'shareable_id' => $file->id,
             'token' => $validated['token'] ?? Str::random(32),
             'created_by' => $user->id,
             'expires_at' => $user->can('set_file_expiration_date') ? $expiresAt : null,
-            'max_downloads' => $user->can('limit_downloads') ? $validated['max_downloads'] ?? null : null,
+            'max_downloads' => $maxDownloads,
+            'allow_preview' => $allowPreview,
         ]);
 
         $this->activity->log(Action::ShareLinkCreated, subject: $file);

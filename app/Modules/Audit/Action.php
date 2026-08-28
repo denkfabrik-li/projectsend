@@ -53,6 +53,7 @@ enum Action: string
     case ShareLinkCreated = 'share_link.created';
     case ShareLinkRevoked = 'share_link.revoked';
     case ShareLinkDownloaded = 'share_link.downloaded';
+    case ShareLinkPreviewed = 'share_link.previewed';
     case PublicFileDownloaded = 'public_file.downloaded';
     case PublicFilePreviewed = 'public_file.previewed';
     case FolderCreated = 'folder.created';
@@ -180,6 +181,7 @@ enum Action: string
             self::ShareLinkCreated => 'Created a public link for the file ":subject"',
             self::ShareLinkRevoked => 'Revoked a public link for the file ":subject"',
             self::ShareLinkDownloaded => 'Downloaded the file ":subject" via a public link',
+            self::ShareLinkPreviewed => 'Previewed the file ":subject" via a public link',
             self::PublicFileDownloaded => 'Downloaded the file ":subject" via the public group listing',
             self::PublicFilePreviewed => 'Previewed the file ":subject" via the public group listing',
             self::FolderCreated => 'Created the folder ":subject"',
@@ -279,6 +281,7 @@ enum Action: string
             self::ShareLinkCreated => 'A public link was created',
             self::ShareLinkRevoked => 'A public link was revoked',
             self::ShareLinkDownloaded => 'A file was downloaded via a public link',
+            self::ShareLinkPreviewed => 'A file was previewed via a public link',
             self::PublicFileDownloaded => 'A file was downloaded via the public group listing',
             self::PublicFilePreviewed => 'A file was previewed via the public group listing',
             self::FolderCreated => 'A folder was created',

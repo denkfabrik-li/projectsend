@@ -12,6 +12,8 @@ use App\Modules\Files\Delivery\StoredFileResponse;
 use App\Modules\Files\Models\Category;
 use App\Modules\Files\Models\File;
 use App\Modules\Files\Models\ShareLink;
+use App\Modules\Files\Preview\PreviewKind;
+use App\Modules\Files\Preview\PreviewLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
@@ -29,6 +31,7 @@ class PublicShareController extends Controller
         private readonly ActivityLogger $activity,
         private readonly DownloadAllowance $allowance,
         private readonly StoredFileResponse $bytes,
+        private readonly PreviewLog $previews,
     ) {}
 
     public function show(string $token): InertiaResponse
@@ -62,6 +65,10 @@ class PublicShareController extends Controller
             'file' => [
                 'original_name' => $file->original_name,
                 'size' => $file->size,
+                // Only so the page can pick the right player for a preview
+                // it has already been granted; it never decides anything
+                // from this on its own.
+                'mime_type' => $file->mime_type,
                 // A share link is access to the file, so it shows the same
                 // labels every other surface does — see the notice on
                 // /categories, which promises exactly that.
@@ -70,8 +77,87 @@ class PublicShareController extends Controller
                         'id' => $category->id, 'name' => $category->name, 'color' => $category->color,
                     ])->values()->all(),
             ],
+            'preview_url' => $this->previewUrlFor($shareLink, $file, $token),
             'download_url' => route('share.download', $token),
         ]);
+    }
+
+    /**
+     * Show the file in the browser instead of handing it over.
+     *
+     * Mirrors PublicGroupsController::preview, including the order the
+     * guards run in, with one rule this surface adds — see
+     * previewUrlFor() for why a link with a download limit has none.
+     */
+    public function preview(string $token): Response|RedirectResponse
+    {
+        $shareLink = ShareLink::query()->where('token', $token)->first();
+        $file = $shareLink?->shareable;
+
+        // The same redirect the download path answers with, rather than a
+        // bare 404: whatever went wrong, share/show is the page that can
+        // say which of expired, revoked or spent it was.
+        if ($shareLink === null || ! $file instanceof File || $shareLink->isExpired() || $file->isExpired()) {
+            return redirect()->route('share.show', $token);
+        }
+
+        if ($this->previewUrlFor($shareLink, $file, $token) === null) {
+            return redirect()->route('share.show', $token);
+        }
+
+        // Debounced exactly as both other preview routes are, and for the
+        // same reason: one visitor watching one video arrives here dozens
+        // of times. Without a viewer to key on, PreviewLog keys on the IP.
+        $this->previews->record(Action::ShareLinkPreviewed, $file, null);
+
+        return $this->bytes->inline($file);
+    }
+
+    /**
+     * Whether this link offers a preview at all — asked once, by both the
+     * page that draws the button and the route that answers it, so the two
+     * can never disagree about a file.
+     *
+     * The first rule is the link's own: previews are opted into per link,
+     * by whoever creates it, in the same breath as the expiry date and the
+     * download limit — so no global switch ever changes what links already
+     * in circulation do.
+     *
+     * The max_downloads rule below looks redundant beside that, and is
+     * not: ShareLinksController refuses to *create* a link with both, but
+     * a guard that trusts every row to have been written by that one code
+     * path is not a guard. A preview serves the whole file and moves no
+     * counter. It cannot: on a local disk a <video> issues a long tail of
+     * Range requests that each arrive here separately, while an S3 file is
+     * fetched straight from a presigned URL this application never sees
+     * again — so any count would mean wildly different things on two
+     * installations of the same code. Offering one on a link that carries
+     * `max_downloads` would therefore hand out unlimited copies of a file
+     * whose whole point is that it is limited. So a limited link keeps the
+     * download as the only way through, whatever its row happens to say.
+     */
+    private function previewUrlFor(ShareLink $shareLink, File $file, string $token): ?string
+    {
+        if (! $shareLink->allow_preview) {
+            return null;
+        }
+
+        if (PreviewKind::forMime($file->mime_type) === null) {
+            return null;
+        }
+
+        if ($shareLink->max_downloads !== null) {
+            return null;
+        }
+
+        // The file's own limit still closes this door, exactly as it
+        // closes the public listing's: a spent cap has to shut every way
+        // of taking a copy or it shuts none.
+        if (! $this->allowance->allows($file, null)) {
+            return null;
+        }
+
+        return route('share.preview', $token);
     }
 
     public function download(string $token): Response|RedirectResponse

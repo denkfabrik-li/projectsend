@@ -3542,6 +3542,7 @@
                     "share_link.created",
                     "share_link.revoked",
                     "share_link.downloaded",
+                    "share_link.previewed",
                     "public_file.downloaded",
                     "public_file.previewed",
                     "folder.created",

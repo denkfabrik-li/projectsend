@@ -20,15 +20,27 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $expires_at
  * @property int|null $max_downloads
  * @property int $downloads_count
+ * @property bool $allow_preview
  */
 class ShareLink extends Model
 {
     protected $guarded = [];
 
+    /**
+     * So a link created without mentioning it reads as false immediately,
+     * rather than as null until something refreshes it from the database.
+     * The column has the same default; this is what makes the model agree
+     * with it in the same breath it is created.
+     */
+    protected $attributes = [
+        'allow_preview' => false,
+    ];
+
     protected function casts(): array
     {
         return [
             'expires_at' => 'datetime',
+            'allow_preview' => 'boolean',
         ];
     }
 

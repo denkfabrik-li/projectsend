@@ -72,6 +72,12 @@ Route::get('setup/success', [SetupController::class, 'success'])->name('setup.su
 // visitor out of the two-factor challenge and of password reset.
 Route::get('s/{token}', [PublicShareController::class, 'show'])->middleware('throttle:30,1,share-link')->name('share.show');
 Route::get('s/{token}/download', [PublicShareController::class, 'download'])->middleware('throttle:30,1,share-link')->name('share.download');
+// Its own, far larger bucket, exactly as the public listing's preview has:
+// a <video> seeking through an hour of footage issues a long tail of Range
+// requests, and each one arrives here as a separate request. Sharing the
+// 30/min bucket above would stop playback partway through and read as a
+// broken file rather than as a rate limit.
+Route::get('s/{token}/preview', [PublicShareController::class, 'preview'])->middleware('throttle:240,1,share-preview')->name('share.preview');
 
 Route::middleware(['auth'])->group(function () {
     // The greeting middleware sits here and nowhere else — see the class

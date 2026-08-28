@@ -174,6 +174,7 @@ export default function FilesEdit({
     const [shareMaxDownloads, setShareMaxDownloads] = useState('');
     const [useCustomToken, setUseCustomToken] = useState(false);
     const [customToken, setCustomToken] = useState('');
+    const [shareAllowPreview, setShareAllowPreview] = useState(false);
     const [linkDialogOpen, setLinkDialogOpen] = useState(false);
     const [copiedLinkId, setCopiedLinkId] = useState<number | null>(null);
     const [copiedFileLink, setCopiedFileLink] = useState(false);
@@ -269,6 +270,7 @@ export default function FilesEdit({
                 expires_at: shareExpiresAt || null,
                 max_downloads: shareMaxDownloads === '' ? null : Number(shareMaxDownloads),
                 token: useCustomToken ? customToken : null,
+                allow_preview: shareAllowPreview && shareMaxDownloads === '',
             },
             {
                 preserveScroll: true,
@@ -277,6 +279,7 @@ export default function FilesEdit({
                     setShareMaxDownloads('');
                     setUseCustomToken(false);
                     setCustomToken('');
+                    setShareAllowPreview(false);
                     setLinkDialogOpen(false);
                 },
             },
@@ -858,6 +861,34 @@ export default function FilesEdit({
                                                     <p className="text-muted-foreground text-xs">{t('Leave empty for unlimited downloads.')}</p>
                                                 </div>
                                             )}
+
+                                            {/* Mutually exclusive with a download limit, and the server
+                                                refuses the pair: a preview shows the whole file without
+                                                counting as a download. */}
+                                            <div className="grid gap-2">
+                                                <div className="flex items-start gap-2">
+                                                    <Checkbox
+                                                        id="share-allow-preview"
+                                                        checked={shareAllowPreview && shareMaxDownloads === ''}
+                                                        disabled={shareMaxDownloads !== ''}
+                                                        onCheckedChange={(checked) => setShareAllowPreview(checked === true)}
+                                                    />
+                                                    <div className="grid gap-1">
+                                                        <Label htmlFor="share-allow-preview" className="font-normal">
+                                                            {t('Let visitors preview the file')}
+                                                        </Label>
+                                                        <p className="text-muted-foreground text-xs">
+                                                            {shareMaxDownloads === ''
+                                                                ? t(
+                                                                      'Images, video, audio and PDF, shown in the browser. A preview never counts as a download.',
+                                                                  )
+                                                                : t(
+                                                                      'Not available on a link with a download limit: a preview shows the whole file without counting as a download.',
+                                                                  )}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
 
                                             <div className="grid gap-2">
                                                 <div className="flex items-center gap-2">
